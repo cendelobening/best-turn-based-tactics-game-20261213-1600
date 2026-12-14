@@ -40,6 +40,34 @@ export const byId = (world, id) => world.units.find((u) => u.id === id) || null;
 export const living = (world, side) => world.units.filter((u) => u.alive && u.side === side);
 export const manhattan = (a, b) => Math.abs(a.col - b.col) + Math.abs(a.row - b.row);
 
+// Lantern light: every living lantern-bearer lights the tiles around them
+// (the cleric's great lantern reaches further), and so does the beacon.
+// A foe standing in lantern light is easier to hit (+10, see combat.js);
+// tiles beyond the light fall into dusk, which the renderer shades.
+export function lightRadius(unit) {
+  return unit.kind === 'cleric' ? 3 : 2;
+}
+
+export function lightSources(world) {
+  const sources = living(world, 'player').map((u) => ({ col: u.col, row: u.row, radius: lightRadius(u) }));
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (tileChar(world, c, r) === '*') sources.push({ col: c, row: r, radius: 2 });
+  }
+  return sources;
+}
+
+// 1 at a lantern, fading to 0 at the edge of its light; max over sources.
+export function lightLevel(world, col, row) {
+  let best = 0;
+  for (const s of lightSources(world)) {
+    const d = Math.abs(col - s.col) + Math.abs(row - s.row);
+    if (d <= s.radius) best = Math.max(best, 1 - d / (s.radius + 1));
+  }
+  return best;
+}
+
+export const isLit = (world, col, row) => lightLevel(world, col, row) > 0;
+
 // Tiles `unit` can reach this turn: Dijkstra where entering a tile costs its
 // terrain cost; other units block passage, allies may be passed but not
 // stopped on, enemies block entirely. Returns Map "c,r" -> cost.
@@ -69,6 +97,47 @@ export function moveRange(world, unit) {
     if (occupant && occupant.id !== unit.id) dist.delete(key);
   }
   return dist;
+}
+
+// Cheapest path from `unit` to a tile, as a list of [col,row] steps
+// (start excluded, destination included), or null when unreachable.
+// Same Dijkstra costs and blocking rules as moveRange; the renderer
+// draws it as the dotted path preview under the cursor.
+export function pathTo(world, unit, destCol, destRow) {
+  const dist = new Map([[`${unit.col},${unit.row}`, 0]]);
+  const parent = new Map();
+  const queue = [[0, unit.col, unit.row]];
+  while (queue.length) {
+    queue.sort((a, b) => a[0] - b[0]);
+    const [d, c, r] = queue.shift();
+    if (d > dist.get(`${c},${r}`)) continue;
+    if (c === destCol && r === destRow) break;
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nc = c + dc, nr = r + dr;
+      if (!inBoard(nc, nr)) continue;
+      const terrain = terrainAt(world, nc, nr);
+      if (!Number.isFinite(terrain.cost)) continue;
+      const occupant = unitAt(world, nc, nr);
+      if (occupant && occupant.side !== unit.side) continue;
+      if (occupant && occupant.id !== unit.id && nc === destCol && nr === destRow) continue;
+      const nd = d + terrain.cost;
+      if (nd > unit.move) continue;
+      const key = `${nc},${nr}`;
+      if (nd < (dist.get(key) ?? Infinity)) {
+        dist.set(key, nd); parent.set(key, `${c},${r}`); queue.push([nd, nc, nr]);
+      }
+    }
+  }
+  const destKey = `${destCol},${destRow}`;
+  if (!dist.has(destKey) || dist.get(destKey) === 0) return null;
+  const steps = [];
+  let key = destKey;
+  while (key !== `${unit.col},${unit.row}`) {
+    steps.unshift(key.split(',').map(Number));
+    key = parent.get(key);
+    if (!key) return null;
+  }
+  return { steps, cost: dist.get(destKey) };
 }
 
 // Bresenham line between tile centres; walls block sight for ranged attacks.

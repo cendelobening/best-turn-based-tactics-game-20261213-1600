@@ -49,7 +49,7 @@ export const ENEMY_KINDS = {
 export const LEVELS = [
   {
     name: 'Mission 1 · Ford of Pines',
-    briefing: 'Cross the river ford. Forest gives cover; the hill grants +15 hit.',
+    briefing: 'Cross the river ford. Foes in lantern light are +10 to hit.',
     map: [
       '....FF......',
       '.FF.....##..',
@@ -104,6 +104,7 @@ export const HELP_LINES = [
   'Click unit → blue tile moves, red = attack range.',
   'Hover a foe: damage / hit preview. Click to strike.',
   'Q ability · Space end turn · Tab next · R restart',
-  'Forest cover · hill +15 hit · walls block sight.',
+  'Forest cover · hill +15 · walls block sight.',
+  '🏮 Foes in lantern light: +10 hit. Cleric lights more.',
   'Win: defeat all foes, or end a turn on the beacon.',
 ];

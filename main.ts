@@ -43,6 +43,12 @@ if (existsSync(join(here, 'screenshots'))) {
 if (shotFiles < 3 || shotFiles > 4) {
   throw new Error(`expected 3-4 screenshots, found ${shotFiles}`);
 }
+for (const name of readdirSync(join(here, 'screenshots')).sort()) {
+  const bytes = readFileSync(join(here, 'screenshots', name)).length;
+  if (bytes > 262144) {
+    throw new Error(`screenshot ${name} is ${bytes} bytes, over the 262144 cap`);
+  }
+}
 
 const dossier = buildDossier(out, {
   text_max_bytes: 163840,

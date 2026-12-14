@@ -1,6 +1,6 @@
 // Combat resolution: damage/hit preview, attacks with counterattacks,
 // signature abilities, healing and floating feedback text.
-import { terrainAt, unitAt, living, logLine, checkEnd, manhattan } from './world.js';
+import { terrainAt, unitAt, living, logLine, checkEnd, manhattan, isLit } from './world.js';
 
 // The exact numbers the preview panel shows and the strike then rolls.
 // opts: { pierce } ignores cover, { charge } is the lancer's sky charge.
@@ -11,6 +11,10 @@ export function previewAttack(world, attacker, defender, opts = {}) {
   if (!opts.pierce) hit -= defTerrain.cover;
   if (atkTerrain.high) hit += 15;
   if (opts.charge) hit += 15;
+  // Lantern light: a foe caught in the party's lantern glow is easier to
+  // strike. Positioning the light is half the tactics.
+  const lanternLight = attacker.side === 'player' && isLit(world, defender.col, defender.row);
+  if (lanternLight) hit += 10;
   hit = Math.max(35, Math.min(100, hit));
   const guard = defTerrain.guard + (defender.guardBonus || 0);
   let damage = Math.max(1, attacker.atk - guard);
@@ -20,7 +24,7 @@ export function previewAttack(world, attacker, defender, opts = {}) {
     && manhattan(attacker, defender) <= defender.range[1];
   return {
     hit, damage, crit, guard, cover: opts.pierce ? 0 : defTerrain.cover,
-    highGround: !!atkTerrain.high,
+    highGround: !!atkTerrain.high, lanternLight,
     lethal: damage >= defender.hp,
     counterDamage: counter ? Math.max(1, Math.round(defender.atk * 0.6)) : 0,
   };
